@@ -3819,7 +3819,7 @@ if ($type == 'viewMasterPayments') {
         }
       } else {
         if ($payMasterOtherRows['method'] == 'banktransfer' || $payMasterOtherRows['method'] == 'cheque' || $payMasterOtherRows['method'] == 'corporate') {
-          echo "<a href='" . $siteurl . 'api.php?type=viewSlip&id=' . $payMasterRows['id'] . "' class='label radius success payments'><i class='fa fa-eye' aria-hidden='true'></i></a> ";
+          echo "<a href='" . $siteurl . 'api.php?type=viewSlip&id=' . $payMasterOtherRows['id'] . "' class='label radius success payments'><i class='fa fa-eye' aria-hidden='true'></i></a> ";
 
           if ($payMasterOtherRows['needDiscountApproval'] == true) {
             if ($payMasterOtherRows['isDiscountApproved'] == 'yes') {
