@@ -1,0 +1,17 @@
+Header always unset X-Frame-Options
+RewriteEngine on
+
+
+RewriteRule ^([^/\.]+)/?$ index.php?page=$1 [L]
+RewriteRule ^([^/\.]+)/([^/\.]+)/?$ index.php?page=$1&id=$2 [L]
+RewriteRule ^([^/\.]+)/([^/\.]+)/([^/\.]+)?$ index.php?page=$1&id=$2&action=$3 [L]
+
+ErrorDocument 404 https://litusautomobiles.com
+Header always append X-Frame-Options SAMEORIGIN
+
+
+<IfModule mod_headers.c>
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires 0
+</IfModule>

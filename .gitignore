@@ -1,0 +1,18 @@
+# Dependencies (reinstall: composer install / npm install)
+node_modules/
+vendor/
+
+# User uploads - do NOT commit (large runtime files, ~13 GB locally)
+upload/**
+!upload/
+!upload/**/
+!upload/**/.gitkeep
+
+# Caches / OS / editor
+.sass-cache/
+.DS_Store
+.vscode/
+*.log
+
+# Archives / backups
+*.zip

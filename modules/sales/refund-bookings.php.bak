@@ -1,0 +1,406 @@
+<?php
+if (!defined('direct')) {
+    die('Sorry No Direct Access');
+}
+?>
+<div class="row">
+    <h3>REMOVE BOOKING:</h3>
+    <?php
+    if (isset($_GET['id'])) {
+        $memberQuery = "SELECT mem.*, 
+        modl.model_name, modl.built_year as model_year, modl.color as model_color, mempro.member_product_id, 
+        loc.name as location, 
+        staff.fullname as staffName, 
+        cop.financer_name, 
+        pro.id as product_id, pro.engine_no, pro.frame_no, pro.color, pro.name as model, pro.registration_number
+        FROM members as mem
+        LEFT JOIN models as modl on mem.model_id = modl.model_id
+        LEFT JOIN member_products as mempro on mem.id = mempro.member_id
+        LEFT JOIN products as pro on mempro.product_id = pro.id
+        LEFT JOIN locations as loc on mem.agent_id = loc.id
+        LEFT JOIN sales_staff as staff on mem.registered_by = staff.id
+        LEFT JOIN financer as cop on mem.financer_id = cop.financer_id
+        WHERE mem.id=:member_id
+        LIMIT 1";
+
+        $memberSql = $db->prepare($memberQuery);
+        $memberSql->execute(array(':member_id' => $_GET['id']));
+        $memberCount = $memberSql->rowCount();
+
+        if ($memberCount == 0) {
+            echo "<div class='alert-box alert'>Booking Not Found</div>";
+        } else {
+
+            $memberRows = $memberSql->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($memberRows as $memberRows) {
+
+                $paidTotal = 0;
+                $oldPaymentQuery = "SELECT * FROM payments WHERE user=:member_id";
+                $oldPaymentSql = $db->prepare($oldPaymentQuery);
+                $oldPaymentSql->execute(array(':member_id' => $_GET['id']));
+                $oldPaymentRows = $oldPaymentSql->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($oldPaymentRows as $oldPaymentRows) {
+                    $paidTotal += (float)$oldPaymentRows['amount'];
+                }
+
+                if (isset($_POST['submit'])) {
+
+                    $refundAmount = (float) ($_POST['refundAmount']);
+                    $refundRemarks = ($_POST['refundRemarks']);
+
+                    $method = ($_POST['method']);
+
+                    $referenceDateCheque = ($_POST['referenceDateCheque']);
+                    $referenceNumberCheque = ($_POST['referenceNumberCheque']);
+
+                    $referenceDateTransfer = ($_POST['referenceDateTransfer']);
+                    $referenceNumberTransfer = ($_POST['referenceNumberTransfer']);
+
+                    $referenceDate = NULL;
+                    $referenceNumber = NULL;
+                    $referencePath = null;
+                    $isSlipUploaded = 'no';
+
+                    if ($method == 'cheque') {
+                        $referenceDate = $referenceDateCheque;
+                        $referenceNumber = $referenceNumberCheque;
+                    }
+                    if ($method == 'banktransfer') {
+                        $referenceDate = $referenceDateTransfer;
+                        $referenceNumber = $referenceNumberTransfer;
+
+                        $info = pathinfo($_FILES['referencePathTransfer']['name']);
+                        $ext = $info['extension']; // get the extension of the file
+                        $newname = "{$referenceNumber}.{$ext}";
+                        if (move_uploaded_file($_FILES['referencePathTransfer']['tmp_name'], "{$destination}slip_upload/{$newname}")) {
+                            $referencePath = "{$destination}slip_upload/{$newname}";
+                            $isSlipUploaded = 'yes';
+                        }
+                    }
+
+                    $master_type = 'normal';
+
+                    $checkRefQuery = "SELECT * FROM payment_master WHERE referenceNumber=:referenceNumber LIMIT 1";
+                    $checkRefSql = $db->prepare($checkRefQuery);
+                    $checkRefSql->execute(array(':referenceNumber' => $referenceNumber));
+                    $checkRefCount = $checkRefSql->rowCount();
+                    if ($checkRefCount > 0) {
+                        echo "<div class='large-12 columns info-box'>
+                        <span>{$referenceNumber} reference number already exist in system...!</span>
+                        </div>";
+                    } else {
+
+                        try {
+                            $db->beginTransaction();
+
+                            //Payment Master Table
+                            $sql = "INSERT into payment_master(user, referenceDate, referenceNumber, referencePath, isSlipUploaded, agent_id, taken_by, type, method, payment_date, amount, remarks, balance)
+                            VALUES(:user, :referenceDate, :referenceNumber, :referencePath, :isSlipUploaded, :agent_id, :taken_by, :type, :method, :payment_date, :amount, :remarks, :balance)";
+
+                            $q = $db->prepare($sql);
+                            $q->execute(array(
+                                ':user' => $_GET['id'],
+                                ':referenceDate' => $referenceDate,
+                                ':referenceNumber' => $referenceNumber,
+                                ':referencePath' => $referencePath,
+                                ':isSlipUploaded' => $isSlipUploaded,
+                                ':type' => $master_type,
+                                ':method' => $method,
+                                ':payment_date' => date("Y-m-d H:i:s"),
+                                ':amount' => $refundAmount * -1,
+                                ':remarks' => $refundRemarks,
+                                ':balance' => 0,
+                                ':taken_by' => $_SESSION['staff_id'],
+                                ':agent_id' => $_SESSION['agent_id'],
+                            ));
+                            $refund_master_id = $db->lastInsertId();
+
+
+                            $refundPayQuery = "INSERT into payments (referenceDate, referenceNumber, user, method, payment_date, amount, taken_by, agent_id, max_discount, type, payment_master_id, remarks, balance)
+                            VALUES(:referenceDate, :referenceNumber, :user, :method, :payment_date, :amount, :taken_by, :agent_id, :max_discount, :type, :payment_master_id, :remarks, :balance)";
+
+                            $refundPaySql = $db->prepare($refundPayQuery);
+                            $refundPaySql->execute(array(
+                                ':referenceDate' => $referenceDate,
+                                ':referenceNumber' => $referenceNumber,
+                                ':user' => $_GET['id'],
+                                ':method' =>  $method,
+                                ':payment_date' => date("Y-m-d H:i:s"),
+                                ':amount' => $refundAmount * -1,
+                                ':taken_by' => $_SESSION['staff_id'],
+                                ':agent_id' => $_SESSION['agent_id'],
+                                ':max_discount' => 0,
+                                ':type' => 'refund',
+                                ':payment_master_id' => $refund_master_id,
+                                ':remarks' => $refundRemarks,
+                                ':balance' => 0,
+                            ));
+
+                            $memberSql = $db->prepare("UPDATE members SET status=:status WHERE id=:user LIMIT 1");
+                            $memberSql->execute(array(
+                                ':status' => 'refunded',
+                                ':user' => $_GET['id']
+                            ));
+
+                            //Automatcally add a remarks//
+                            $remarksQuery = "INSERT INTO remarks(remarks, created_date, created_by, member_id) VALUES (:remarks, :created_date, :created_by, :member_id)";
+                            $remarksSql = $db->prepare($remarksQuery);
+                            $remarksSql->execute(array(
+                                ':remarks' => 'Payment refunded by ' . $_SESSION['staffname'] . ' on ' . date('Y-m-d') . ' by ' . $method . '',
+                                ':created_date' => date("Y-m-d H:i:s"),
+                                ':created_by' => $_SESSION['staffname'],
+                                ':member_id' =>  $_GET['id']
+                            ));
+
+
+                            // Conditional product release.
+                            // If admin has already recalled the bike (status was 'awaiting_refund'),
+                            // member_products row is gone and product is already 'available' — skip.
+                            // Re-check the link directly to avoid race conditions with concurrent recalls.
+                            $checkLinkSql = $db->prepare("SELECT product_id FROM member_products WHERE member_id=:member_id LIMIT 1");
+                            $checkLinkSql->execute(array(':member_id' => $_GET['id']));
+                            $linkRow = $checkLinkSql->fetch(PDO::FETCH_ASSOC);
+
+                            if ($linkRow && !empty($linkRow['product_id'])) {
+                                // Drop the link
+                                $delLinkSql = $db->prepare("DELETE FROM member_products WHERE member_id=:member_id AND product_id=:product_id");
+                                $delLinkSql->execute(array(
+                                    ':member_id' => $_GET['id'],
+                                    ':product_id' => $linkRow['product_id']
+                                ));
+
+                                //RELEASE OLD PRODUCT AND OLD MEMBER STATUS CHANGE//
+                                $oldProductQuery = "UPDATE products SET status=:status, booked=:booked, user=:user, booked_date=:booked_date WHERE id=:product_id";
+                                $oldProductSql = $db->prepare($oldProductQuery);
+                                $oldProductSql->execute(array(
+                                    ':status' => 'available',
+                                    ':booked' => 'no',
+                                    ':user' => NULL,
+                                    ':booked_date' => NULL,
+                                    ':product_id' => $linkRow['product_id']
+                                ));
+                            }
+
+                            $db->commit();
+
+                            echo "<div class='alert-box success'>Payment Refunded Successfully</div>";
+                            // echo "<script>window.history.go(-2);</script>";
+                        } catch (PDOException $e) {
+                            if ($db->inTransaction()) {
+                                $db->rollBack();
+                            }
+                            echo "<div class='large-12 columns info-box'><span>" . htmlspecialchars($e->getMessage()) . "</span></div>";
+                        }
+                    }
+                }
+    ?>
+
+                <fieldset class="large-4 panel columns">
+                    <legend>BOOKING DETAILS</legend>
+                    <span>Booked Date : <b><?php echo $memberRows['booked_date'] ?></b></span><br>
+                    <span>Type : <b><?php echo $memberRows['type'] ?></b></span><br>
+                    <span>Status : <b><?php echo $memberRows['status'] ?></b></span><br>
+                    <span>Booked By : <b><?php echo $memberRows['staffName'] ?></b></span><br>
+                </fieldset>
+                <fieldset class="large-4 panel columns">
+                    <legend>CUSTOMER DETAILS</legend>
+                    <span>Name : <b><?php echo $memberRows['fullname'] ?></b></span><br>
+                    <span>ID Card # : <b><?php echo $memberRows['id_no'] ?></b></span><br>
+                    <span>Contact # : <b><?php echo $memberRows['contact_no'] ?></b></span><br>
+                    <span>Address : <b><?php echo $memberRows['address'] ?></b></span><br>
+                </fieldset>
+
+                <?php
+                if (empty($memberRows['member_product_id'])) {
+                ?>
+                    <fieldset class="large-4 panel columns">
+                        <legend>MODEL DETAILS</legend>
+                        <span>Name : <b><?php echo $memberRows['model_name'] ?></b></span><br>
+                        <span>Year : <b><?php echo $memberRows['model_year'] ?></b></span><br>
+                        <span>Color : <b><?php echo $memberRows['model_color'] ?></b></span><br>
+                        <span style="color:red;"><b>NO PRODUCT ASSIGNED YET</b></span><br>
+                    </fieldset>
+                <?php
+                } else {
+                ?>
+                    <fieldset class="large-4 panel columns">
+                        <legend>PRODUCT DETAILS</legend>
+                        <span>Name : <b><?php echo $memberRows['model'] ?></b></span><br>
+                        <span>Engine # : <b><?php echo $memberRows['engine_no'] ?></b></span><br>
+                        <span>Frame # : <b><?php echo $memberRows['frame_no'] ?></b></span><br>
+                        <span>Color : <b><?php echo $memberRows['color'] ?></b></span><br>
+                    </fieldset>
+                <?php
+                }
+                ?>
+
+                <form action="" method="post" enctype="multipart/form-data" onsubmit="return validateForm();">
+
+                    <input type="hidden" name="paidTotal" id="paidTotal" value="<?php echo $paidTotal; ?>">
+                    <div class='large-12 columns' id="info-box"></div>
+
+                    <div class="large-12 panel columns">
+                        <fieldset style="color: blue">
+
+                            <div class="large-12 columns">
+                                <label for="">Refund Amount: <b>(Paid : <?php echo $paidTotal; ?> )</b></label>
+                                <input type="text" name="refundAmount" id="refundAmount" value="<?php echo $paidTotal; ?>">
+                            </div>
+
+                            <div class="large-12 columns">
+                                <label for="">Method:</label>
+                                <select name="method" id="method">
+                                    <option value="" selected>--- Select Method ---</option>
+                                    <option value="cash">Cash</option>
+                                    <option value="cheque">Cheque</option>
+                                    <option value="banktransfer">Bank Transfer</option>
+                                </select>
+                                <hr>
+
+                                <div id="chequeDiv" style="display:none;">
+                                    <label for="">Cheque #:</label>
+                                    <input type="text" name="referenceNumberCheque" id="referenceNumberCheque">
+                                    <label for="">Cheque Date:</label>
+                                    <input type="text" name="referenceDateCheque" id="referenceDateCheque">
+                                    <hr>
+                                    <span style="color:red;  font-size:x-small">Note: Plesae enter the correct cheque date, number and bank, that shows in cheque leaf...!</span>
+                                </div>
+
+                                <div id="banktransferDiv" style="display:none;">
+                                    <label for="">BLAZ #:</label>
+                                    <input type="text" name="referenceNumberTransfer" id="referenceNumberTransfer">
+                                    <label for="">Slip Date:</label>
+                                    <input type="text" name="referenceDateTransfer" id="referenceDateTransfer">
+                                    <label for="">Slip:</label>
+                                    <input type="file" accept="image/png, image/jpeg" class="form-control" name="referencePathTransfer" id="referencePathTransfer">
+                                    <hr>
+                                    <span style="color:red; font-size:x-small">Note: Plesae enter the correct slip date and BLAZ number, that shows in transfer slip...!</span>
+                                </div>
+                            </div>
+
+                            <div class="large-12 columns">
+                                <br>
+                                <label for="">Remarks:</label>
+                                <textarea name="refundRemarks" id="refundRemarks" rows="4" cols="50"></textarea>
+                            </div>
+
+                            <div class="large-12 columns">
+                                <div class="alert-box info radius">Refund By: <?php echo $_SESSION['staffname']; ?></div>
+                                <div class="alert-box alert"> I
+                                    <?php echo $_SESSION['staffname']; ?>, certify that the above information is true and
+                                    correct</div>
+                                <button name="submit" id="submit" class="success button">Refund</button>
+                            </div>
+                        </fieldset>
+                    </div>
+                </form>
+    <?php
+            }
+        }
+    }
+    ?>
+</div>
+</div>
+
+<script type="text/javascript" src="<?php echo $siteurl; ?>javascripts/jquery.colorbox-min.js"></script>
+<script type="text/javascript" src="<?php echo $siteurl; ?>javascripts/search.js"></script>
+<script type="text/javascript" src="<?php echo $siteurl; ?>javascripts/table.js"></script>
+<script type="text/javascript" src="<?php echo $siteurl; ?>javascripts/jquery.simple-dtpicker.js"></script>
+<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery.mask/1.14.15/jquery.mask.min.js"></script>
+<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery.inputmask/3.3.4/jquery.inputmask.bundle.min.js"></script>
+
+<link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/v/dt/dt-1.12.1/datatables.min.css" />
+<script type="text/javascript" src="https://cdn.datatables.net/v/dt/dt-1.12.1/datatables.min.js"></script>
+<link rel="stylesheet" type="text/css" href="https://code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css" />
+<link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.12.1/css/dataTables.jqueryui.min.css" />
+
+<script type="text/javascript">
+    $(document).ready(function() {
+
+        $("#refundAmount").inputmask({
+            'alias': 'numeric',
+            allowMinus: false,
+            digits: 2,
+            max: 99999.99,
+            rightAlign: false
+        });
+
+        $('*[name=refundDate]').appendDtpicker({
+            current: new Date(),
+            dateFormat: "YYYY-MM-DD",
+            dateOnly: true,
+            closeOnSelected: true,
+        });
+        $('*[name=referenceDateCheque]').appendDtpicker({
+            current: new Date(),
+            dateFormat: "YYYY-MM-DD",
+            dateOnly: true,
+            closeOnSelected: true,
+        });
+        $('*[name=referenceDateTransfer]').appendDtpicker({
+            current: new Date(),
+            dateFormat: "YYYY-MM-DD",
+            dateOnly: true,
+            closeOnSelected: true,
+        });
+    });
+
+    function validateForm() {
+        var refundAmount = Number($("#refundAmount").val());
+        var paidTotal = Number($("#paidTotal").val());
+
+        var method = $("#method").val();
+        var referenceNumberCheque = $("#referenceNumberCheque").val();
+        var referenceDateCheque = $("#referenceDateCheque").val();
+
+        var referenceNumberTransfer = $("#referenceNumberTransfer").val();
+        var referenceDateTransfer = $("#referenceDateTransfer").val();
+        var fileUploadPath = $("#fileUploadPath").val();
+        var refundRemarks = $("#refundRemarks").val();
+
+        if (refundAmount == "" || refundAmount == 0) {
+            $("#info-box").empty().addClass("info-box").html("<span>Please enter amount...!</span>");
+            return false;
+        } else if (refundAmount > paidTotal) {
+            $("#info-box").empty().addClass("info-box").html("<span>Refund amount cannot be greater that paid total...!</span>");
+            return false;
+        } else if (method == "") {
+            $("#info-box").empty().addClass("info-box").html("<span>Please select payment method...!</span>");
+            return false;
+        } else if (method == "cheque" && referenceNumberCheque == "") {
+            $("#info-box").empty().addClass("info-box").html("<span>Please enter cheque #...!</span>");
+            return false;
+        } else if (method == "cheque" && referenceDateCheque == "") {
+            $("#info-box").empty().addClass("info-box").html("<span>Please enter cheque date...!</span>");
+            return false;
+        } else if (method == "banktransfer" && referenceNumberTransfer == "") {
+            $("#info-box").empty().addClass("info-box").html("<span>Please enter slip #...!</span>");
+            return false;
+        } else if (method == "banktransfer" && referenceDateTransfer == "") {
+            $("#info-box").empty().addClass("info-box").html("<span>Please enter slip date...!</span>");
+            return false;
+        } else if (method == "banktransfer" && fileUploadPath == "") {
+            $("#info-box").empty().addClass("info-box").html("<span>Please upload slip...!</span>");
+            return false;
+        } else if (refundRemarks == "") {
+            $("#info-box").empty().addClass("info-box").html("<span>Please enter refund remarks...!</span>");
+            return false;
+        } else {
+            return true;
+        }
+    }
+
+    $("#method").on('change', function() {
+        $("#chequeDiv").hide();
+        $("#banktransferDiv").hide();
+
+        var method = $(this).val();
+        console.log(method);
+        if (method == 'cheque') {
+            $("#chequeDiv").show();
+        }
+        if (method == 'banktransfer') {
+            $("#banktransferDiv").show();
+        }
+    });
+</script>

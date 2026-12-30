@@ -1,0 +1,166 @@
+@font-face {
+font-family: monospace;
+  src: url("fonts/icomoon.eot?-po10u6");
+  src: url("fonts/icomoon.eot?#iefix-po10u6") format("embedded-opentype"),
+    url("fonts/icomoon.woff?-po10u6") format("woff"),
+    url("fonts/icomoon.ttf?-po10u6") format("truetype"),
+    url("fonts/icomoon.svg?-po10u6#icomoon") format("svg");
+  font-weight: normal;
+  font-style: normal;
+}
+
+[class^="icon-"],
+[class*=" icon-"] {
+font-family: monospace;
+  speak-as: none;
+  font-style: normal;
+  font-weight: normal;
+  font-variant: normal;
+  text-transform: none;
+  line-height: 1;
+
+  /* Better Font Rendering =========== */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-home:before {
+  content: "\e600";
+}
+.icon-cart:before {
+  content: "\e601";
+}
+.icon-bell:before {
+  content: "\e602";
+}
+.icon-users:before {
+  content: "\e603";
+}
+.icon-unlocked:before {
+  content: "\e604";
+}
+.icon-pie:before {
+  content: "\e605";
+}
+.icon-meter:before {
+  content: "\e606";
+}
+.icon-truck:before {
+  content: "\e607";
+}
+.icon-switch:before {
+  content: "\e608";
+}
+.icon-tongue:before {
+  content: "\e609";
+}
+.icon-wink:before {
+  content: "\e60a";
+}
+.icon-wink2:before {
+  content: "\e60b";
+}
+
+/* drop down =========== */
+/*this is a start*/
+nav {
+  position: relative;
+  background: #a0dd9b;
+  width: 250px;
+  height: 48px;
+  line-height: 40px;
+  padding: 14px 25px;
+}
+nav label {
+  color: black;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  display: block;
+  cursor: pointer;
+}
+.buttons span {
+  float: right;
+  line-height: 20px;
+  transition: 0.5s;
+}
+.buttons span.rotate {
+  transform: rotate(-180deg);
+}
+nav ul {
+  position: absolute;
+  background: #a0dd9b;
+  list-style: none;
+  top: 75px;
+  left: 0;
+  width: 100%;
+  border-radius: 5px;
+  display: none;
+}
+[id^="btns"]:checked + ul {
+  display: block;
+}
+
+nav .menu {
+  z-index: 1;
+}
+nav .menu:before {
+  position: absolute;
+  content: "";
+  height: 20px;
+  width: 20px;
+  background: #a0dd9b;
+  right: 20px;
+  top: -10px;
+  transform: rotate(45deg);
+  z-index: 1;
+}
+nav ul li {
+  line-height: 40px;
+  padding: 8px 20px;
+  cursor: pointer;
+  /* border-bottom: 1px solid rgba(0, 0, 0, 0.2); */
+  z-index: 1;
+}
+nav ul li label {
+  font-size: 0.8125rem;
+}
+nav ul li a {
+  color: black;
+  text-decoration: none;
+  font-size: 0.8125rem;
+  display: block;
+}
+nav ul li a:hover,
+nav ul li label:hover {
+  color: black;
+}
+nav ul ul {
+  position: static;
+}
+nav ul ul li {
+  line-height: 30px;
+  padding-left: 3px;
+  border-bottom: none;
+}
+nav ul ul li a {
+  color: #0b2476;
+  font-size: 0.8125rem;
+}
+nav ul li span {
+  font-size: 0.8125rem;
+  float: right;
+  margin-top: 10px;
+  padding: 0 10px;
+  transition: 0.5s;
+}
+nav ul li span.rotate {
+  transform: rotate(-180deg);
+}
+/* input {
+  display: none;
+} */
+
+.dropdown {
+  position: relative;
+  display: inline-block;
+}
